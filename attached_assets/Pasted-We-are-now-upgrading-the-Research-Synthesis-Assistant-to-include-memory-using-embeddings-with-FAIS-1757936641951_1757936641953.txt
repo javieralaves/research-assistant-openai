@@ -1,0 +1,44 @@
+We are now upgrading the Research & Synthesis Assistant to include memory using embeddings with FAISS.
+
+Goal:
+- Store research results (summaries, sources, raw text) as embeddings in a FAISS vector database.
+- On new research requests, search FAISS for semantically similar past entries and include them as context for better answers.
+- This gives the assistant "memory" across multiple queries.
+
+Implementation details:
+1. Install FAISS (faiss-cpu) and integrate it into the project.
+2. Create a new module (embeddings.py) with:
+   - A function to generate embeddings from text using the OpenAI Embeddings API.
+   - A FAISS-based storage/retrieval class with methods:
+     • add_document(id, text, metadata)
+     • search(query, k=5) → returns the most relevant stored documents
+   - Store embeddings and metadata in memory for now (later we may add persistence to disk).
+3. Update ResearchAgent:
+   - After generating a structured summary, automatically store:
+     • summary text
+     • topic string
+     • timestamp
+     • structured JSON fields
+   - Use the embeddings module to add the new entry into FAISS.
+   - On new /research/summarize requests:
+     • Generate an embedding for the incoming topic
+     • Retrieve top-k similar past documents from FAISS
+     • Inject these documents as context into the prompt before calling the model
+4. Update the API endpoint:
+   - Accept optional parameter `use_memory: bool` (default true).
+   - If memory is enabled, retrieved past documents should influence the output.
+   - Include retrieved document IDs/titles in the JSON response for transparency.
+5. Error handling:
+   - If FAISS is empty, fallback gracefully (just use the topic).
+   - Ensure the system doesn’t break if embeddings or FAISS retrieval fail.
+
+Acceptance criteria:
+- I can POST {"topic": "artificial intelligence in healthcare"} to /research/summarize twice.
+- The second call retrieves the first call’s results from FAISS and uses them as context.
+- The JSON response for the second call shows both new findings and related past entries.
+- If I disable `use_memory`, the system should summarize only the new query.
+
+Coding style:
+- Modular design: embeddings and FAISS logic should live in embeddings.py, not inside the API endpoint.
+- Clear comments explaining how embeddings are generated, stored, and retrieved.
+- Use type hints and docstrings.
