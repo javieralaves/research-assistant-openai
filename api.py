@@ -42,6 +42,9 @@ class TopicRequest(BaseModel):
     use_memory: bool = Field(
         default=True,
         description="Whether to use FAISS memory for context and storage")
+    use_search: bool = Field(
+        default=True,
+        description="Whether to use web search for live information")
 
 
 class TopicResponse(BaseModel):
@@ -88,9 +91,12 @@ async def summarize_topic(request: TopicRequest):
         TopicResponse: Structured summary with key findings and analysis
     """
     try:
-        # === MEMORY-AWARE SUMMARIZATION: Pass use_memory parameter to research agent ===
+        # === SEARCH AND MEMORY-AWARE SUMMARIZATION: Pass both parameters to research agent ===
         summary_data = await research_agent.summarize_topic(
-            topic=request.topic, use_memory=request.use_memory)
+            topic=request.topic, 
+            use_memory=request.use_memory,
+            use_search=request.use_search
+        )
 
         return TopicResponse(success=True, data=summary_data)
 
