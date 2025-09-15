@@ -35,6 +35,7 @@ research_agent = ResearchAgent()
 class TopicRequest(BaseModel):
     """Request model for topic summarization."""
     topic: str = Field(..., min_length=1, max_length=500, description="The topic to research and summarize")
+    use_memory: bool = Field(default=True, description="Whether to use FAISS memory for context and storage")
 
 class TopicResponse(BaseModel):
     """Response model for topic summarization."""
@@ -76,8 +77,11 @@ async def summarize_topic(request: TopicRequest):
         TopicResponse: Structured summary with key findings and analysis
     """
     try:
-        # Generate summary using the research agent
-        summary_data = await research_agent.summarize_topic(request.topic)
+        # === MEMORY-AWARE SUMMARIZATION: Pass use_memory parameter to research agent ===
+        summary_data = await research_agent.summarize_topic(
+            topic=request.topic,
+            use_memory=request.use_memory
+        )
         
         return TopicResponse(
             success=True,

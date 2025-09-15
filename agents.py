@@ -5,8 +5,10 @@ Handles OpenAI interactions and topic processing.
 
 import json
 import os
-from typing import Dict, Any
+from datetime import datetime
+from typing import Dict, Any, List
 from openai import OpenAI
+from embeddings import EmbeddingStore, generate_doc_id
 
 # Using gpt-4o for compatibility with current OpenAI SDK and reliable JSON mode
 # The newest OpenAI model is "gpt-5" but it requires Responses API not available in this SDK version
@@ -16,29 +18,47 @@ class ResearchAgent:
     """Main research agent that handles topic summarization and analysis."""
     
     def __init__(self):
-        """Initialize the ResearchAgent with OpenAI client."""
+        """Initialize the ResearchAgent with OpenAI client and FAISS memory."""
         api_key = os.environ.get("OPENAI_API_KEY")
         if not api_key:
             raise ValueError("OPENAI_API_KEY environment variable is required")
         
         self.client = OpenAI(api_key=api_key)
+        
+        # === MEMORY INITIALIZATION: FAISS-based embedding store ===
+        try:
+            self.memory = EmbeddingStore()
+        except Exception as e:
+            print(f"Warning: Failed to initialize memory store: {e}")
+            self.memory = None
     
-    async def summarize_topic(self, topic: str) -> Dict[str, Any]:
+    async def summarize_topic(self, topic: str, use_memory: bool = True) -> Dict[str, Any]:
         """
-        Generate a structured research summary for a given topic.
+        Generate a structured research summary for a given topic with optional memory integration.
         
         Args:
             topic (str): The topic to research and summarize
+            use_memory (bool): Whether to use FAISS memory for context and storage
             
         Returns:
-            Dict[str, Any]: Structured summary with summary, key_findings, open_questions, action_steps
+            Dict[str, Any]: Structured summary with summary, key_findings, open_questions, action_steps, 
+                           and memory_context if use_memory is True
             
         Raises:
             Exception: If OpenAI API call fails
         """
         try:
-            # === STRUCTURED PROMPTING: Define comprehensive prompt template ===
-            system_prompt = """You are an expert research assistant that provides comprehensive, structured topic analyses.
+            # === MEMORY RETRIEVAL: Get context from similar past research ===
+            memory_context = []
+            if use_memory and self.memory:
+                try:
+                    memory_context = self.memory.search(topic, k=3)
+                except Exception as e:
+                    print(f"Memory search failed: {e}")
+                    # Continue without memory context on failure
+            
+            # === STRUCTURED PROMPTING: Define comprehensive prompt template with memory context ===
+            base_system_prompt = """You are an expert research assistant that provides comprehensive, structured topic analyses.
 
             For any given topic, you must provide a thorough research summary in the following four areas:
 
@@ -56,6 +76,19 @@ class ResearchAgent:
             }
 
             Make sure each array contains meaningful, substantive content. Do not use placeholder text."""
+
+            # === MEMORY CONTEXT INTEGRATION: Add retrieved context to prompt ===
+            if memory_context:
+                context_text = "\n\nRELEVANT PAST RESEARCH:\n"
+                context_text += "Use the following related research as additional context, but do not simply repeat it:\n\n"
+                
+                for i, entry in enumerate(memory_context, 1):
+                    context_text += f"{i}. Topic: {entry.get('topic', 'Unknown')}\n"
+                    context_text += f"   Summary: {entry.get('summary', 'No summary available')[:200]}...\n\n"
+                
+                system_prompt = base_system_prompt + context_text
+            else:
+                system_prompt = base_system_prompt
             
             user_prompt = f"Please provide a comprehensive structured research analysis for the topic: {topic}"
             
@@ -90,6 +123,40 @@ class ResearchAgent:
                             validated_result[field] = result[field]
                         else:
                             validated_result[field] = [f"No {field.replace('_', ' ')} available for this topic."]
+            
+            # === MEMORY STORAGE: Store the research in FAISS for future context ===
+            if use_memory and self.memory:
+                try:
+                    doc_id = generate_doc_id(topic)
+                    
+                    # Create searchable text from the research summary
+                    searchable_text = f"Topic: {topic}\n\nSummary: {validated_result['summary']}\n\n"
+                    searchable_text += f"Key Findings: {'; '.join(validated_result['key_findings'])}"
+                    
+                    # Store metadata for retrieval
+                    metadata = {
+                        "topic": topic,
+                        "summary": validated_result['summary'],
+                        "key_findings": validated_result['key_findings'],
+                        "open_questions": validated_result['open_questions'],
+                        "action_steps": validated_result['action_steps'],
+                        "timestamp": datetime.now().isoformat(),
+                        "searchable_text": searchable_text
+                    }
+                    
+                    self.memory.add_document(doc_id, searchable_text, metadata)
+                    
+                except Exception as e:
+                    print(f"Failed to store in memory: {e}")
+                    # Continue without storing - don't fail the request
+            
+            # === MEMORY CONTEXT METADATA: Add retrieval information to response ===
+            if use_memory and memory_context:
+                validated_result["memory_context"] = {
+                    "retrieved_documents": len(memory_context),
+                    "related_topics": [entry.get('topic', 'Unknown') for entry in memory_context],
+                    "similarity_scores": [entry.get('similarity_score', 0.0) for entry in memory_context]
+                }
             
             return validated_result
             
