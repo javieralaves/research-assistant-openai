@@ -14,7 +14,7 @@ st.title("🔬 Personal Research & Synthesis Assistant")
 st.markdown("**Instructions:** Enter a topic and click submit to get a structured research summary with key findings, open questions, and action steps.")
 
 # API endpoint configuration
-API_BASE_URL = "http://localhost:5000"
+API_BASE_URL = "http://localhost:8000"
 
 # Input section
 with st.container():

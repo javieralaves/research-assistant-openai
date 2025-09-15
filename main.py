@@ -9,7 +9,7 @@ if __name__ == "__main__":
     uvicorn.run(
         "api:app",  # Import string format to enable reload
         host="0.0.0.0",  # Essential for Replit to work properly
-        port=5000,
+        port=8000,  # Backend API port
         reload=True,
         log_level="info"
     )
