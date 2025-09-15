@@ -27,12 +27,24 @@ with st.container():
         help="Enter the topic you want to research and analyze"
     )
     
-    # Memory toggle
-    use_memory = st.checkbox(
-        "Use memory (retrieve related past research)",
-        value=True,
-        help="When enabled, the system will search for related past research to provide additional context"
-    )
+    # Create columns for toggles
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        # Memory toggle
+        use_memory = st.checkbox(
+            "Use memory (retrieve related past research)",
+            value=True,
+            help="When enabled, the system will search for related past research to provide additional context"
+        )
+    
+    with col2:
+        # Search toggle
+        use_search = st.checkbox(
+            "Use web search (get live information)",
+            value=True,
+            help="When enabled, the system will search the web for current information about the topic"
+        )
     
     # Submit button
     submit_button = st.button("🚀 Submit Research Query", type="primary")
@@ -44,7 +56,8 @@ if submit_button and topic:
             # Prepare API request
             payload = {
                 "topic": topic,
-                "use_memory": use_memory
+                "use_memory": use_memory,
+                "use_search": use_search
             }
             
             # Make API call
@@ -107,6 +120,21 @@ if submit_button and topic:
                     elif use_memory:
                         st.info("Memory was enabled but no related research was found")
                     
+                    # Search sources (if available)
+                    if "sources" in data and data["sources"]:
+                        st.subheader("🌐 Web Search Sources")
+                        st.info(f"Found {len(data['sources'])} web sources")
+                        
+                        # Display sources with links
+                        for i, source in enumerate(data["sources"], 1):
+                            with st.expander(f"📄 {i}. {source['title']}", expanded=False):
+                                st.write(f"**Source:** {source['url']}")
+                                st.write(f"**Excerpt:** {source['snippet']}")
+                                if source['url']:
+                                    st.markdown(f"[🔗 Open source]({source['url']})")
+                    elif use_search:
+                        st.info("Web search was enabled but no sources were found")
+                    
                 else:
                     # API returned success=false
                     error_msg = result.get("error", "Unknown error occurred")
@@ -153,6 +181,8 @@ with st.sidebar:
     • **Action Steps**: Recommended next actions
     
     **Memory System**: When enabled, the assistant remembers past research and provides contextual insights.
+    
+    **Web Search**: When enabled, the assistant searches the web for live, current information about your topic.
     """)
     
     st.subheader("🔧 System Status")
@@ -172,6 +202,7 @@ with st.sidebar:
     st.write("""
     • Be specific with your topics for better results
     • Enable memory to build on past research
-    • Disable memory for independent analysis
+    • Enable web search for current information
+    • Disable features for independent analysis
     • Use related topics to explore connections
     """)
