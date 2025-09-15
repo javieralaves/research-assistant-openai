@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Dict, Any, List
 from openai import OpenAI
 from embeddings import EmbeddingStore, generate_doc_id
+from search import search_web, SearchResult
 
 # Using gpt-4o for compatibility with current OpenAI SDK and reliable JSON mode
 # The newest OpenAI model is "gpt-5" but it requires Responses API not available in this SDK version
@@ -32,17 +33,18 @@ class ResearchAgent:
             print(f"Warning: Failed to initialize memory store: {e}")
             self.memory = None
     
-    async def summarize_topic(self, topic: str, use_memory: bool = True) -> Dict[str, Any]:
+    async def summarize_topic(self, topic: str, use_memory: bool = True, use_search: bool = True) -> Dict[str, Any]:
         """
-        Generate a structured research summary for a given topic with optional memory integration.
+        Generate a structured research summary for a given topic with optional memory and search integration.
         
         Args:
             topic (str): The topic to research and summarize
             use_memory (bool): Whether to use FAISS memory for context and storage
+            use_search (bool): Whether to use web search for live information
             
         Returns:
             Dict[str, Any]: Structured summary with summary, key_findings, open_questions, action_steps, 
-                           and memory_context if use_memory is True
+                           memory_context (if use_memory is True), and sources (if use_search is True)
             
         Raises:
             Exception: If OpenAI API call fails
@@ -57,7 +59,21 @@ class ResearchAgent:
                     print(f"Memory search failed: {e}")
                     # Continue without memory context on failure
             
-            # === STRUCTURED PROMPTING: Define comprehensive prompt template with memory context ===
+            # === WEB SEARCH: Get live information from web search ===
+            search_results = []
+            search_success = False
+            if use_search:
+                try:
+                    search_results, search_success = search_web(topic, max_results=5)
+                    if search_success:
+                        print(f"Found {len(search_results)} search results for topic: {topic}")
+                    else:
+                        print(f"Web search failed for topic: {topic}")
+                except Exception as e:
+                    print(f"Web search error: {e}")
+                    # Continue without search results on failure
+            
+            # === STRUCTURED PROMPTING: Define comprehensive prompt template with search and memory context ===
             base_system_prompt = """You are an expert research assistant that provides comprehensive, structured topic analyses.
 
             For any given topic, you must provide a thorough research summary in the following four areas:
@@ -75,20 +91,32 @@ class ResearchAgent:
                 "action_steps": ["step 1", "step 2", "step 3", "step 4"]
             }
 
-            Make sure each array contains meaningful, substantive content. Do not use placeholder text."""
+            Make sure each array contains meaningful, substantive content. Do not use placeholder text.
+            
+            When incorporating provided context, synthesize the information naturally rather than simply repeating it."""
 
+            # === SEARCH CONTEXT INTEGRATION: Add live web search results to prompt ===
+            context_text = ""
+            
+            if search_results and search_success:
+                context_text += "\n\nCURRENT WEB INFORMATION:\n"
+                context_text += "Use the following live search results as current, factual context:\n\n"
+                
+                for i, result in enumerate(search_results, 1):
+                    context_text += f"{i}. {result.title}\n"
+                    context_text += f"   Source: {result.url}\n"
+                    context_text += f"   Content: {result.snippet[:300]}...\n\n"
+            
             # === MEMORY CONTEXT INTEGRATION: Add retrieved context to prompt ===
             if memory_context:
-                context_text = "\n\nRELEVANT PAST RESEARCH:\n"
-                context_text += "Use the following related research as additional context, but do not simply repeat it:\n\n"
+                context_text += "\n\nRELEVANT PAST RESEARCH:\n"
+                context_text += "Use the following related past research as additional context:\n\n"
                 
                 for i, entry in enumerate(memory_context, 1):
                     context_text += f"{i}. Topic: {entry.get('topic', 'Unknown')}\n"
                     context_text += f"   Summary: {entry.get('summary', 'No summary available')[:200]}...\n\n"
-                
-                system_prompt = base_system_prompt + context_text
-            else:
-                system_prompt = base_system_prompt
+            
+            system_prompt = base_system_prompt + context_text
             
             user_prompt = f"Please provide a comprehensive structured research analysis for the topic: {topic}"
             
@@ -157,6 +185,20 @@ class ResearchAgent:
                     "related_topics": [entry.get('topic', 'Unknown') for entry in memory_context],
                     "similarity_scores": [entry.get('similarity_score', 0.0) for entry in memory_context]
                 }
+            
+            # === SEARCH SOURCES METADATA: Add search sources to response ===
+            if use_search and search_results and search_success:
+                validated_result["sources"] = [
+                    {
+                        "title": result.title,
+                        "url": result.url,
+                        "snippet": result.snippet[:200] + "..." if len(result.snippet) > 200 else result.snippet
+                    }
+                    for result in search_results
+                ]
+            elif use_search:
+                # Include empty sources array if search was requested but failed
+                validated_result["sources"] = []
             
             return validated_result
             
