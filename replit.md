@@ -13,6 +13,13 @@ A Python-based AI research assistant that provides structured topic summaries us
   - Resolved httpx/openai version compatibility issues
   - Added comprehensive API endpoints with health checks
 
+- **September 15, 2025**: FAISS Memory System Integration
+  - Implemented embeddings.py module with OpenAI embeddings and FAISS vector storage
+  - Added memory-aware research agent with context retrieval and storage
+  - Enhanced API with use_memory parameter for optional memory functionality
+  - Verified end-to-end memory influence with similarity scores ~0.84 for related topics
+  - Completed full testing showing correct behavior with and without memory
+
 ## User Preferences
 - **Coding Style**: Pythonic, clear, well-commented code with proper error handling
 - **Architecture**: Modular design with separation of concerns
@@ -23,26 +30,38 @@ A Python-based AI research assistant that provides structured topic summaries us
 
 ### Core Components
 1. **agents.py** - ResearchAgent class handling OpenAI interactions
-   - `summarize_topic()` - Main topic summarization with structured JSON output
+   - `summarize_topic()` - Main topic summarization with memory-aware context retrieval
    - `_make_openai_call()` - Centralized OpenAI API communication
-   - Uses GPT-5 model with JSON response format for consistency
+   - Uses GPT-4o model with structured JSON response format
+   - Memory integration: stores summaries and retrieves similar research for context
 
-2. **api.py** - FastAPI application with REST endpoints
-   - `POST /research/summarize` - Topic summarization endpoint
+2. **embeddings.py** - FAISS-based vector memory system
+   - `EmbeddingStore` class managing OpenAI embeddings and FAISS IndexFlatIP
+   - Cosine similarity search for retrieving related past research
+   - Persistent storage using pickle serialization for FAISS index and metadata
+   - Graceful error handling for missing indexes and search failures
+
+3. **api.py** - FastAPI application with REST endpoints
+   - `POST /research/summarize` - Memory-aware topic summarization with use_memory parameter
    - `GET /` and `/health` - Service health checks  
    - `GET /research/test` - Simple test endpoint
+   - Returns memory_context metadata when retrieval occurs
    - Proper error handling with structured JSON responses
 
-3. **main.py** - Application entry point with uvicorn configuration
+4. **main.py** - Application entry point with uvicorn configuration
    - Configured for Replit environment (host 0.0.0.0:5000)
    - Reload enabled for development
 
-4. **requirements.txt** - Dependency management
+5. **requirements.txt** - Dependency management
    - FastAPI, uvicorn, OpenAI SDK, Pydantic
+   - FAISS-cpu, numpy for vector storage and similarity search
    - Fixed httpx version for OpenAI compatibility (httpx==0.27.2)
 
 ### Key Features
-- **Structured Output**: All responses follow consistent JSON schema
+- **Structured Output**: All responses follow consistent four-field JSON schema (summary, key_findings, open_questions, action_steps)
+- **FAISS Memory System**: Stores research summaries as vectors, retrieves similar past entries for context
+- **Memory Context Injection**: Related research influences new summaries with visible similarity scores
+- **Optional Memory**: use_memory parameter allows disabling memory functionality when desired
 - **Error Handling**: Proper HTTP status codes and error messages
 - **Extensible Design**: Clean separation allows easy addition of new agents
 - **Development Ready**: Auto-reload and proper CORS configuration
@@ -50,22 +69,26 @@ A Python-based AI research assistant that provides structured topic summaries us
 ### Technical Decisions
 - **FastAPI**: Chosen for async support, automatic API documentation, and type validation
 - **Pydantic**: Used for request/response validation and documentation
-- **OpenAI SDK**: Direct integration for reliable model access
+- **OpenAI SDK**: Direct integration for reliable model access (GPT-4o for responses, text-embedding-ada-002 for vectors)
+- **FAISS IndexFlatIP**: Cosine similarity vector search for efficient memory retrieval
+- **Pickle Serialization**: Simple persistence for FAISS index and metadata storage
 - **Modular Structure**: Separate files for different concerns to support future expansion
 
 ## Next Phase Features (Planned)
 - Web scraping integration for external research
-- FAISS vector database for embedding storage and retrieval
-- Structured output format (key_findings, open_questions, action_steps)
 - Multi-agent workflow with specialized sub-agents
-- Follow-up query capability with memory
+- Follow-up query capability with conversational memory
 - Simple web UI for interaction
+- Enhanced memory analytics and search capabilities
+- Export/import functionality for research collections
 
 ## Known Issues & Improvements
 - OpenAI client uses sync calls in async endpoints (should use AsyncOpenAI)
 - Global ResearchAgent initialization couples startup to API key presence
 - Error classification could be more specific (429/401/400 vs generic 500)
-- Requirements file has minor redundancy
+- FAISS index lacks file locking for concurrent access protection
+- Should upgrade to text-embedding-3-small for better embeddings
+- Memory system needs dimension mismatch handling for index migration
 
 ## Environment Requirements
 - Python 3.11+
