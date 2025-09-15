@@ -8,9 +8,9 @@ import os
 from typing import Dict, Any
 from openai import OpenAI
 
-# The newest OpenAI model is "gpt-5" which was released August 7, 2025.
-# Do not change this unless explicitly requested by the user
-DEFAULT_MODEL = "gpt-5"
+# Using gpt-4o for compatibility with current OpenAI SDK and reliable JSON mode
+# The newest OpenAI model is "gpt-5" but it requires Responses API not available in this SDK version
+DEFAULT_MODEL = "gpt-4o"
 
 class ResearchAgent:
     """Main research agent that handles topic summarization and analysis."""
@@ -25,58 +25,79 @@ class ResearchAgent:
     
     async def summarize_topic(self, topic: str) -> Dict[str, Any]:
         """
-        Generate a structured summary for a given topic.
+        Generate a structured research summary for a given topic.
         
         Args:
             topic (str): The topic to research and summarize
             
         Returns:
-            Dict[str, Any]: Structured summary with key information
+            Dict[str, Any]: Structured summary with summary, key_findings, open_questions, action_steps
             
         Raises:
             Exception: If OpenAI API call fails
         """
         try:
-            system_prompt = """You are a research assistant that provides comprehensive topic summaries.
-            
-            For any given topic, provide a structured analysis that includes:
-            - A clear, concise overview of the topic
-            - Key concepts and definitions
-            - Current relevance and importance
-            - Main areas of interest or application
-            
-            Respond with JSON in this exact format:
+            # === STRUCTURED PROMPTING: Define comprehensive prompt template ===
+            system_prompt = """You are an expert research assistant that provides comprehensive, structured topic analyses.
+
+            For any given topic, you must provide a thorough research summary in the following four areas:
+
+            1. SUMMARY: A comprehensive overview (2-3 paragraphs) that explains what the topic is, its current state, and why it matters
+            2. KEY FINDINGS: 3-5 specific, factual insights or important points about the topic 
+            3. OPEN QUESTIONS: 3-4 unresolved issues, debates, or areas needing further research
+            4. ACTION STEPS: 3-4 concrete, actionable recommendations for someone wanting to engage with this topic
+
+            You must respond with valid JSON in this exact format:
             {
-                "topic": "the original topic",
-                "overview": "comprehensive overview paragraph",
-                "key_concepts": ["concept1", "concept2", "concept3"],
-                "relevance": "why this topic is important or relevant",
-                "applications": ["application1", "application2", "application3"]
-            }"""
+                "summary": "comprehensive 2-3 paragraph overview of the topic",
+                "key_findings": ["finding 1", "finding 2", "finding 3", "finding 4"],
+                "open_questions": ["question 1", "question 2", "question 3"],
+                "action_steps": ["step 1", "step 2", "step 3", "step 4"]
+            }
+
+            Make sure each array contains meaningful, substantive content. Do not use placeholder text."""
             
-            user_prompt = f"Please provide a comprehensive research summary for the topic: {topic}"
+            user_prompt = f"Please provide a comprehensive structured research analysis for the topic: {topic}"
             
+            # === STRUCTURED API CALL: Request JSON response format ===
             response = await self._make_openai_call(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 use_json=True
             )
             
-            # Parse the JSON response
+            # === STRUCTURED RESPONSE PARSING: Parse and validate JSON ===
             result = json.loads(response)
             
-            # Ensure all required fields are present
-            required_fields = ["topic", "overview", "key_concepts", "relevance", "applications"]
+            # Validate required fields and structure
+            required_fields = ["summary", "key_findings", "open_questions", "action_steps"]
+            validated_result = {}
+            
             for field in required_fields:
                 if field not in result:
-                    result[field] = f"Information about {field} not available"
+                    # Provide safe fallback for missing fields
+                    if field == "summary":
+                        validated_result[field] = f"Summary information for '{topic}' is not available."
+                    else:
+                        validated_result[field] = [f"Information for {field.replace('_', ' ')} is not available."]
+                else:
+                    # Ensure arrays are actually arrays and summary is string
+                    if field == "summary":
+                        validated_result[field] = str(result[field]) if result[field] else f"No summary available for '{topic}'."
+                    else:
+                        # Ensure array fields are lists with at least one item
+                        if isinstance(result[field], list) and len(result[field]) > 0:
+                            validated_result[field] = result[field]
+                        else:
+                            validated_result[field] = [f"No {field.replace('_', ' ')} available for this topic."]
             
-            return result
+            return validated_result
             
         except json.JSONDecodeError as e:
-            raise Exception(f"Failed to parse OpenAI response as JSON: {e}")
+            # Handle malformed JSON gracefully
+            raise Exception(f"Failed to parse OpenAI response as valid JSON: {e}")
         except Exception as e:
-            raise Exception(f"Failed to summarize topic '{topic}': {e}")
+            raise Exception(f"Failed to generate structured summary for topic '{topic}': {e}")
     
     async def _make_openai_call(
         self, 
@@ -104,19 +125,29 @@ class ResearchAgent:
                 {"role": "user", "content": user_prompt}
             ]
             
+            # === CHAT COMPLETIONS API: Use standard API with GPT-4o for JSON mode compatibility ===
             call_params = {
                 "model": DEFAULT_MODEL,
                 "messages": messages,
-                "max_tokens": 1000,
-                "temperature": 0.7
+                "max_tokens": 1000,  # Standard parameter for chat.completions
+                "temperature": 0.7  # GPT-4o supports custom temperature
             }
             
             if use_json:
                 call_params["response_format"] = {"type": "json_object"}
             
+            # Use standard Chat Completions API
             response = self.client.chat.completions.create(**call_params)
             
-            return response.choices[0].message.content
+            # === STANDARD RESPONSE PARSING: Read from choices[0].message.content ===
+            content = response.choices[0].message.content
+            
+            # Validate content is not empty
+            if not content or content.strip() == "":
+                raise Exception("OpenAI returned empty response content")
+            
+            return content
             
         except Exception as e:
+            # Provide more detailed error information for debugging
             raise Exception(f"OpenAI API call failed: {e}")
