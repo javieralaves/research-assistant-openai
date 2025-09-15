@@ -20,6 +20,14 @@ A Python-based AI research assistant that provides structured topic summaries us
   - Verified end-to-end memory influence with similarity scores ~0.84 for related topics
   - Completed full testing showing correct behavior with and without memory
 
+- **September 15, 2025**: Web Search Integration
+  - Created search.py module with DuckDuckGo API for live web search functionality
+  - Enhanced ResearchAgent to combine web search results with memory context
+  - Added use_search parameter to API with sources field in responses
+  - Updated Streamlit UI with search toggle and sources display section
+  - Implemented comprehensive error handling with fallback to memory-only operation
+  - Verified end-to-end integration with both search and memory working together
+
 ## User Preferences
 - **Coding Style**: Pythonic, clear, well-commented code with proper error handling
 - **Architecture**: Modular design with separation of concerns
@@ -30,10 +38,11 @@ A Python-based AI research assistant that provides structured topic summaries us
 
 ### Core Components
 1. **agents.py** - ResearchAgent class handling OpenAI interactions
-   - `summarize_topic()` - Main topic summarization with memory-aware context retrieval
+   - `summarize_topic()` - Main topic summarization with memory and web search integration
    - `_make_openai_call()` - Centralized OpenAI API communication
    - Uses GPT-4o model with structured JSON response format
    - Memory integration: stores summaries and retrieves similar research for context
+   - Web search integration: combines live search results with memory context
 
 2. **embeddings.py** - FAISS-based vector memory system
    - `EmbeddingStore` class managing OpenAI embeddings and FAISS IndexFlatIP
@@ -42,28 +51,40 @@ A Python-based AI research assistant that provides structured topic summaries us
    - Graceful error handling for missing indexes and search failures
 
 3. **api.py** - FastAPI application with REST endpoints
-   - `POST /research/summarize` - Memory-aware topic summarization with use_memory parameter
+   - `POST /research/summarize` - Full-featured topic summarization with use_memory and use_search parameters
    - `GET /` and `/health` - Service health checks  
    - `GET /research/test` - Simple test endpoint
-   - Returns memory_context metadata when retrieval occurs
+   - Returns memory_context metadata when memory retrieval occurs
+   - Returns sources field when web search is used
    - Proper error handling with structured JSON responses
 
 4. **main.py** - Application entry point with uvicorn configuration
    - Configured for Replit environment (host 0.0.0.0:5000)
    - Reload enabled for development
 
-5. **requirements.txt** - Dependency management
-   - FastAPI, uvicorn, OpenAI SDK, Pydantic
+5. **search.py** - Web search integration module
+   - `WebSearcher` class managing DuckDuckGo API requests and HTML parsing
+   - SearchResult objects with embeddings for similarity matching
+   - Fallback mechanisms when primary search fails
+   - Integration with OpenAI embeddings for search result processing
+
+6. **requirements.txt** - Dependency management
+   - FastAPI, uvicorn, OpenAI SDK, Pydantic  
    - FAISS-cpu, numpy for vector storage and similarity search
+   - Requests for web search API integration
+   - Streamlit for user interface
    - Fixed httpx version for OpenAI compatibility (httpx==0.27.2)
 
 ### Key Features
 - **Structured Output**: All responses follow consistent four-field JSON schema (summary, key_findings, open_questions, action_steps)
 - **FAISS Memory System**: Stores research summaries as vectors, retrieves similar past entries for context
+- **Web Search Integration**: Fetches live information from DuckDuckGo with embedded search results
+- **Dual Context Sources**: Combines live web search results with stored memory context
 - **Memory Context Injection**: Related research influences new summaries with visible similarity scores
-- **Optional Memory**: use_memory parameter allows disabling memory functionality when desired
-- **Error Handling**: Proper HTTP status codes and error messages
-- **Extensible Design**: Clean separation allows easy addition of new agents
+- **Search Sources Display**: Shows titles, URLs, and snippets of web sources used in analysis
+- **Optional Features**: use_memory and use_search parameters allow independent control of each feature
+- **Error Handling**: Graceful fallbacks when search fails, proper HTTP status codes and error messages
+- **Extensible Design**: Clean separation allows easy addition of new agents and search providers
 - **Development Ready**: Auto-reload and proper CORS configuration
 
 ### Technical Decisions
@@ -71,7 +92,9 @@ A Python-based AI research assistant that provides structured topic summaries us
 - **Pydantic**: Used for request/response validation and documentation
 - **OpenAI SDK**: Direct integration for reliable model access (GPT-4o for responses, text-embedding-ada-002 for vectors)
 - **FAISS IndexFlatIP**: Cosine similarity vector search for efficient memory retrieval
+- **DuckDuckGo API**: Free web search with HTML parsing and Instant Answer fallback
 - **Pickle Serialization**: Simple persistence for FAISS index and metadata storage
+- **Requests Library**: HTTP client for web search API integration
 - **Modular Structure**: Separate files for different concerns to support future expansion
 
 ## Next Phase Features (Planned)
