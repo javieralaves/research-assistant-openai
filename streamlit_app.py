@@ -123,7 +123,7 @@ if submit_button and topic:
                     st.write(f"**Raw response:** {response.text}")
                     
         except requests.exceptions.ConnectionError:
-            st.error("❌ Cannot connect to the research API. Make sure the FastAPI server is running on port 5000.")
+            st.error("❌ Cannot connect to the research API. Make sure the FastAPI server is running on port 8000.")
             st.info("💡 Start the server with: `python main.py`")
             
         except requests.exceptions.Timeout:
